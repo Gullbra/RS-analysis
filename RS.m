@@ -25,8 +25,9 @@ function [ ...
         pathToImage string
     end
 
-    addpath('./RSHelperFuncs');
-    addpath('./ImageProcessing')
+    baseDir = fileparts(mfilename('fullpath'));
+    addpath(fullfile(baseDir, 'RSHelperFuncs'));
+    addpath(fullfile(baseDir, 'ImageProcessing'));
 
     mask=[1 0 1 0 1];
     [~, maskLength] = size(mask);

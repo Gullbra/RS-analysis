@@ -37,4 +37,7 @@ described in
 Hurst, H. E. (1951).
 Long-Term Storage Capacity of Reservoirs.
 Transactions of the American Society of Civil Engineers, 116, 770–799.
+
+Fridrich, J., Goljan, M., & Du, R. (2001). Reliable detection of LSB steganography in color and grayscale images. In Proceedings of the 2001 Workshop on Multimedia and Security: New Challenges (pp. 27–30). ACM. https://doi.org/10.1145/1232454.1232466
+
  -->

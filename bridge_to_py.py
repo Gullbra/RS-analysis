@@ -1,96 +1,76 @@
-print("Importing modules and starting the MATLAB Engine API for Python...")
-import matlab.engine
-import csv
 from pathlib import Path
-
-eng = matlab.engine.start_matlab()
-print("Matlab engine running!\n")
-
-
-def test_matlab_connection():
-    print("Testing MATLAB connection...")
-    result = eng.sqrt(16.0)
-    print(f"Square root of 16 is: {result}")
+from typing import Callable
+import matlab.engine
+from contextlib import contextmanager
+import tempfile
 
 
-def run_rs_analysis_on_img(path_to_img: Path, verbose=False):
-    result = eng.RS(str(path_to_img.resolve()))
-    if verbose:
-        print(f"RSAnalysis result: {result}")
-    return result
+@contextmanager
+def matlab_engine():
+  """
+  This is here to prevent memory leaks when the matlab engine is started but never exited. 
+  It should be started in the if __name__ == "__main__" block.
+
+  Example:
+  ```
+  if __name__ == "__main__":
+    with matlab_engine() as eng:
+      function_calling_matlab_function(eng)
+  ```
+  """
+  print("Starting Matlab engine...")
+  eng = matlab.engine.start_matlab()
+  print("Matlab engine running!")
+  try:
+    # This sets the Matlab engine to use this folder as its working directory, nomatter what entry point the python environment has.
+    eng.addpath(str(Path(__file__).parent), nargout=0)
+    yield eng
+  finally:
+    eng.quit()
 
 
-def plot_rs_analysis_on_img(path_to_img: Path):
-    eng.computeAndPlot(str(path_to_img.resolve()), nargout=0)
+def run_rs_analysis_on_img(eng: matlab.engine.MatlabEngine, path_to_img: Path, verbose=False):
+  result = eng.RS(str(path_to_img.resolve()), nargout=9)
+
+  if verbose:
+    print(f"RSAnalysis result: {result}")
+
+  return result
 
 
-def analyze_images_to_csv(
-    start_num: int,
-    end_num: int,
-    filename_template: str,
-    output_csv: str,
-    verbose: bool = True
+PLOT_STEPS = 100
+def compute_and_plot(
+  eng: matlab.engine.MatlabEngine,
+  path_to_img: Path,
+  embed_fn: Callable[[Path, Path, float], None],
 ):
-    """
-    Analyze multiple images and save results to CSV.
+  results = []
+  with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+    temp_stego = Path(f.name)
 
-    INSTRUCTIONS:
-    - Ensure images are named according to the filename_template, e.g., "stego{}.png"
-    - create a folder "stegoimages" in same directory as this script.
+  try:
+    for step in range(PLOT_STEPS + 1):
+      threshold = step / PLOT_STEPS
     
-    important variables:
-        start_num: Starting number for image filenames
-        end_num: Ending number (inclusive) for image filenames
-        filename_template: Template string with {} for the number, e.g., "{}_stego.png"
-        output_csv: Path to output CSV file
-        verbose: Whether to print progress
-    """
-    results = []
-    # name of the folder containing the images, assumed to be in the same directory as this script
-    images_dir = Path(__file__).parent / "stego"
-    
-    for i in range(start_num, end_num + 1):
-        filename = filename_template.format(i)
-        image_path = images_dir / filename
-        
-        if verbose:
-            print(f"Processing: {filename}...", end=" ")
-        
-        try:
-            result = run_rs_analysis_on_img(image_path)
-            results.append({
-                "image_number": i,
-                "filename": filename,
-                "rs_result": result
-            })
-            if verbose:
-                print(f"Result: {result}")
-        except Exception as e:
-            print(f"Error processing {filename}: {e}")
-            results.append({
-                "image_number": i,
-                "filename": filename,
-                "rs_result": "ERROR"
-            })
-    
-    # results to CSV
-    with open(output_csv, "w", newline="") as csvfile:
-        fieldnames = ["image_number", "filename", "rs_result"]
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        
-        writer.writeheader()
-        writer.writerows(results)
-    
-    print(f"\nResults saved to: {output_csv}")
-    return results
+      try:
+        embed_fn(path_to_img, temp_stego, threshold)
+      except ValueError:
+        continue
+
+      rs_values = eng.RS(str(temp_stego.resolve()), nargout=9)
+      results.append((threshold, rs_values))
+  finally:
+    temp_stego.unlink(missing_ok=True)
+
+  # print(results[:10])
+  # plot(results)
 
 
 if __name__ == "__main__":
-    # change start_num=1, end_num=200, 
-    analyze_images_to_csv(
-        start_num=1,
-        end_num=1500,                      # change this to your last image number
-        filename_template="{}.png", # change if your naming is different
-        output_csv="rs_analysis_results.csv",
-        verbose=True
+  with matlab_engine() as eng:
+    run_rs_analysis_on_img(
+      eng, 
+      Path("C:/Users/Martin/Documents/Studier/26 1-VT/kex/CodeBase/steganalysis/rs_analysis/Images/1_stego.png"),
+      True
     )
+    pass
